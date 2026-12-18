@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>sunamp-card preview</title>
+    <style>
+      body {
+        background: #111;
+        color: #e1e1e1;
+        font-family: Roboto, system-ui, sans-serif;
+        margin: 20px;
+        --primary-text-color: #e1e1e1;
+        --secondary-text-color: #9e9e9e;
+        --secondary-background-color: #2a2a2c;
+      }
+      body.light {
+        background: #fafafa;
+        color: #212121;
+        --primary-text-color: #212121;
+        --secondary-text-color: #727272;
+        --secondary-background-color: #e5e5e5;
+      }
+      .grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+      .slot {
+        width: 260px;
+      }
+      .slot h4 {
+        margin: 0 0 6px;
+        font-size: 12px;
+        color: #aaa;
+        font-weight: 400;
+      }
+      ha-card {
+        display: block;
+        background: #1c1c1e;
+        border-radius: 12px;
+      }
+      body.light ha-card {
+        background: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Serve the repository folder (for example: python -m http.server) and open /preview/.
+         Add ?light for the light theme. Build first: npm run build. -->
+    <div class="grid" id="grid"></div>
+    <script type="module">
+      import '../dist/sunamp-card.js';
+
+      if (location.search.includes('light')) document.body.classList.add('light');
+      const s = (state, unit, extra) => ({
+        state: String(state),
+        attributes: { ...(unit ? { unit_of_measurement: unit } : {}) },
+        ...(extra || {}),
+      });
+      const base = (o) => ({
+        'sensor.sunamp_charge_percent': s(o.p, '%'),
+        'sensor.sunamp_energy': s(o.e, 'kWh'),
+        'sensor.sunamp_temperature_top': s(o.t3, '°C'),
+        'sensor.sunamp_temperature_middle': s(o.t2, '°C'),
+        'sensor.sunamp_temperature_bottom': s(o.t1, '°C'),
+        'binary_sensor.sunamp_charging': s(o.c || 'off'),
+        'sensor.sunamp_charge_power': s(o.cp || 0, 'W'),
+        'sensor.heat_pump_flow_temperature': s(o.fl || 30, '°C'),
+        'sensor.heat_pump_return_temperature': s(o.rt || 28, '°C'),
+        'sensor.heat_pump_flow_rate': s(o.fr || 0, 'L/min'),
+        'sensor.sunamp_draw_power': s(o.dp || 0, 'kW', {
+          last_changed: new Date(Date.now() - (o.dago ?? 60) * 60000).toISOString(),
+        }),
+        'sensor.sunamp_standby_loss': s(o.sb || 0.04, 'kW'),
+        'sensor.sunamp_ready_in': s(o.tl || 0, 'min'),
+        'sensor.sunamp_hot_water_left': s(o.l, 'L'),
+        'sensor.sunamp_hot_water_minutes_left': s(o.m, 'min'),
+        'input_boolean.sunamp_preheat': s(o.ph || 'off'),
+        'sensor.hot_water_outlet_temperature': s(o.ho || 38.1, '°C'),
+        'sensor.cold_water_inlet_temperature': s(o.co || 27.5, '°C'),
+      });
+      const preheat = {
+        name: 'Preheat',
+        icon: 'mdi:fire',
+        entity: 'input_boolean.sunamp_preheat',
+        active_name: 'Preheating…',
+        tap_action: {
+          action: 'perform-action',
+          perform_action: 'input_boolean.turn_on',
+          target: { entity_id: 'input_boolean.sunamp_preheat' },
+          confirmation: { text: 'Fill the Sunamp to full now?' },
+        },
+        active_tap_action: {
+          action: 'perform-action',
+          perform_action: 'input_boolean.turn_off',
+          target: { entity_id: 'input_boolean.sunamp_preheat' },
+          confirmation: { text: 'Stop preheating?' },
+        },
+      };
+      const full = {
+        percent: 'sensor.sunamp_charge_percent',
+        energy: 'sensor.sunamp_energy',
+        temperatures: [
+          'sensor.sunamp_temperature_top',
+          'sensor.sunamp_temperature_middle',
+          'sensor.sunamp_temperature_bottom',
+        ],
+        charging: 'binary_sensor.sunamp_charging',
+        charge_power: 'sensor.sunamp_charge_power',
+        flow_temp: 'sensor.heat_pump_flow_temperature',
+        return_temp: 'sensor.heat_pump_return_temperature',
+        flow_rate: 'sensor.heat_pump_flow_rate',
+        draw_power: 'sensor.sunamp_draw_power',
+        standby_power: 'sensor.sunamp_standby_loss',
+        time_left: 'sensor.sunamp_ready_in',
+        time_left_label: 'shower ready in',
+        info: [
+          { entity: 'sensor.sunamp_hot_water_left' },
+          { entity: 'sensor.sunamp_hot_water_minutes_left', label: 'of shower' },
+        ],
+        hot_temp: 'sensor.hot_water_outlet_temperature',
+        cold_temp: 'sensor.cold_water_inlet_temperature',
+        buttons: [preheat],
+      };
+      // prettier-ignore
+      const cases = [
+        ['idle', full, base({ p: 78, e: 8.0, t3: 65.4, t2: 63.1, t1: 59.8, l: 165, m: 21 })],
+        ['charging (preheat on)', full, base({ p: 52, e: 5.3, t3: 66.1, t2: 61.0, t1: 52.4, c: 'on', cp: 4800, fl: 62.3, rt: 57.8, fr: 10.4, tl: 10, l: 110, m: 14, ph: 'on' })],
+        ['shower', full, base({ p: 31, e: 3.2, t3: 63.0, t2: 55.2, t1: 41.7, dp: 9.1, l: 66, m: 8, ho: 54.6, co: 10.9 })],
+        ['running out (red after 60 s)', full, base({ p: 4, e: 0.3, t3: 39.6, t2: 29.8, t1: 15.7, dp: 16, l: 10, m: 1, ho: 42.3, co: 10.8 })],
+        ['standing full (mixed)', full, base({ p: 86, e: 7.1, t3: 54.8, t2: 56.0, t1: 57.5, l: 150, m: 19 })],
+        ['5 min after a shower (settling)', full, base({ p: 40, e: 3.3, t3: 55.1, t2: 50.2, t1: 22.4, dago: 5, l: 70, m: 9 })],
+        ['percent only', { percent: 'sensor.sunamp_charge_percent', charging: 'binary_sensor.sunamp_charging' }, base({ p: 60, c: 'on' })],
+        ['one temperature, unavailable button', { temperatures: ['sensor.sunamp_temperature_middle'], energy: 'sensor.sunamp_energy', buttons: [{ ...preheat, entity: 'input_boolean.missing' }] }, base({ e: 6.1, t2: 60.2 })],
+      ];
+      const grid = document.getElementById('grid');
+      for (const [label, config, states] of cases) {
+        const slot = document.createElement('div');
+        slot.className = 'slot';
+        slot.innerHTML = `<h4>${label}</h4>`;
+        const card = document.createElement('sunamp-card');
+        card.setConfig({ type: 'custom:sunamp-card', ...config });
+        card.hass = { states };
+        slot.appendChild(card);
+        grid.appendChild(slot);
+        // Home Assistant sends updates often; the card needs them to see a draw last 60 s.
+        setInterval(() => (card.hass = { states: { ...states } }), 10000);
+      }
+    </script>
+  </body>
+</html>

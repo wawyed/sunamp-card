@@ -1,0 +1,4 @@
+dist/
+docs/_build/
+.superpowers/
+package-lock.json
